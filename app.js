@@ -49,7 +49,11 @@ function quizHTML() {
     ? '<div class="answer-feedback correct" role="status">Дұрыс жауап!</div>'
     : `<div class="answer-feedback wrong" role="status">Қате жауап. Дұрысы: <strong>${safe(q.options[q.correct])}</strong></div>`;
   const page = Math.floor(i / 50);
-  const grid = Array.from({length: 50}, (_, n) => page * 50 + n).filter(n => n < 300).map(n => `<button class="jump ${state.answers[n] !== null ? 'answered' : ''} ${n === i ? 'current' : ''}" data-jump="${n}" aria-label="${n+1}-сұрақ${state.answers[n] !== null ? ', жауап берілген' : ''}" ${n === i ? 'aria-current="step"' : ''}>${n+1}</button>`).join('');
+  const grid = Array.from({length: 50}, (_, n) => page * 50 + n).filter(n => n < 300).map(n => {
+    const status = state.answers[n] === null ? '' : state.answers[n] === questions[n].correct ? 'correct' : 'wrong';
+    const label = status === 'correct' ? ', дұрыс жауап' : status === 'wrong' ? ', қате жауап' : '';
+    return `<button class="jump ${status} ${n === i ? 'current' : ''}" data-jump="${n}" aria-label="${n+1}-сұрақ${label}" ${n === i ? 'aria-current="step"' : ''}>${n+1}</button>`;
+  }).join('');
   const sections = Array.from({length:6},(_,n)=>`<option value="${n}" ${n===page?'selected':''}>${n*50+1}–${(n+1)*50}</option>`).join('');
   return `<div class="main-wrap quiz-layout">
     <div>
@@ -62,7 +66,7 @@ function quizHTML() {
         <div class="quiz-actions"><button class="btn btn-secondary" data-action="prev" ${i===0?'disabled':''}>Алдыңғы сұрақ</button><div class="action-right"><button class="btn btn-ghost" data-action="home">Басты бет</button>${answered===300 ? '<button class="btn btn-primary" data-action="finish">Нәтижені көру</button>' : `<button class="btn btn-primary" data-action="next">${i===299?'Жауапсыз сұраққа өту':'Келесі сұрақ'}</button>`}</div></div>
       </section>
     </div>
-    <aside class="card side-card"><h2>Сұрақтар тізімі</h2><p>Кез келген сұраққа қайта оралып, жауабыңызды өзгерте аласыз.</p><label class="jump-label" for="section">Бөлімді таңдау</label><div class="select-wrap"><select id="section">${sections}</select></div><div class="question-grid">${grid}</div><div class="side-note">Жасыл түспен жауап берілген сұрақтар белгіленген. Нәтиже 300 сұрақтың бәріне жауап бергенде ашылады.</div></aside>
+    <aside class="card side-card"><h2>Сұрақтар тізімі</h2><p>Кез келген сұраққа қайта оралып, жауабыңызды өзгерте аласыз.</p><label class="jump-label" for="section">Бөлімді таңдау</label><div class="select-wrap"><select id="section">${sections}</select></div><div class="question-grid">${grid}</div><div class="side-note"><span class="legend-dot legend-correct"></span> Дұрыс жауап &nbsp; <span class="legend-dot legend-wrong"></span> Қате жауап<br>Нәтиже 300 сұрақтың бәріне жауап бергенде ашылады.</div></aside>
   </div>`;
 }
 function resultHTML() {
