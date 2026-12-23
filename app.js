@@ -203,7 +203,7 @@ function bind() {
 }
 async function init(){
   try{
-    const response=await fetch('questions.json');if(!response.ok)throw Error('questions unavailable');
+    const response=await fetch('questions.json?v=2');if(!response.ok)throw Error('questions unavailable');
     questions=await response.json();
     if(questions.length!==SIZE*VARIANTS||questions.some((q,i)=>q.id!==i+1||q.options.length!==5||!Number.isInteger(q.correct)||q.correct<0||q.correct>4))throw Error('invalid questions');
     load();render();
