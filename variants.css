@@ -66,3 +66,10 @@
 .grid-marker.grid-focus text{fill:#036650;font-weight:900}
 .grid-axis-label{text-anchor:middle;fill:#3d6c65;font-size:16px;font-weight:700}
 @media(max-width:540px){.answer-explanation{padding:12px}.situation-table{grid-template-columns:60px repeat(2,minmax(0,1fr))}.situation-cell{padding:6px}.situation-cell strong{font-size:.68rem}.grid-marker text{font-size:18px}}
+.mixed-wrap{max-width:900px}
+.mixed-score{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.mixed-score .stat{padding:14px 18px}
+.mixed-wrap .question-card{width:100%}
+.mixed-wrap .quiz-actions{gap:12px}
+.mixed-wrap .quiz-actions .btn{white-space:normal}
+@media(max-width:540px){.mixed-score{gap:7px}.mixed-score .stat{padding:10px}.mixed-score .stat strong{font-size:1.35rem}.mixed-score .stat span{font-size:.72rem}.mixed-wrap .quiz-actions{align-items:stretch;flex-direction:column}.mixed-wrap .quiz-actions .btn{width:100%}}

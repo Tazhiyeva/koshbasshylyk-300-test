@@ -4,7 +4,7 @@ const SIZE = 30;
 const VARIANTS = 10;
 const app = document.querySelector('#app');
 let questions = [];
-let state = {answers:Array(300).fill(null), review:Array(300).fill(null), variant:0, current:0};
+let state = {answers:Array(300).fill(null), review:Array(300).fill(null), variant:0, current:0, mixed:null};
 let view = 'home';
 
 const safe = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -14,8 +14,26 @@ const answered = v => ids(v).filter(i => state.answers[i] !== null).length;
 const correct = v => ids(v).filter(i => state.answers[i] === questions[i].correct).length;
 const errors = v => ids(v).filter(i => state.answers[i] !== null && state.answers[i] !== questions[i].correct);
 const remaining = v => errors(v).filter(i => state.review[i] !== questions[i].correct);
-const totalRemaining = () => Array.from({length:VARIANTS}, (_, v) => remaining(v).length).reduce((a,b) => a+b, 0);
+const mixedRemaining = () => state.mixed?.wrongIds.filter(i=>state.mixed.review[i]!==questions[i].correct) || [];
+const totalRemaining = () => Array.from({length:VARIANTS}, (_, v) => remaining(v).length).reduce((a,b) => a+b, mixedRemaining().length);
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+function shuffleQuestions() {
+  const order=Array.from({length:questions.length},(_,i)=>i);
+  for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
+  return order;
+}
+function createMixed() {
+  state.mixed={order:shuffleQuestions(),position:0,selected:null,round:1,answered:0,correct:0,wrongIds:[],review:Array(questions.length).fill(null),practiceCurrent:null};
+}
+function advanceMixed() {
+  const m=state.mixed,previous=m.order[m.position];
+  if(m.position===questions.length-1){
+    m.order=shuffleQuestions();
+    if(m.order[0]===previous)[m.order[0],m.order[1]]=[m.order[1],m.order[0]];
+    m.position=0;m.round++;
+  }else m.position++;
+  m.selected=null;
+}
 
 function load() {
   try {
@@ -29,12 +47,20 @@ function load() {
     const previous = Number.isInteger(data.current) ? Math.max(0, Math.min(299, data.current)) : 0;
     state.variant = Number.isInteger(saved?.variant) ? Math.max(0, Math.min(9, saved.variant)) : Math.floor(previous / SIZE);
     state.current = saved ? Math.max(start(state.variant), Math.min(start(state.variant)+29, previous)) : previous;
+    const mixed=saved?.mixed;
+    if(Array.isArray(mixed?.order)&&mixed.order.length===questions.length&&new Set(mixed.order).size===questions.length&&mixed.order.every(i=>Number.isInteger(i)&&i>=0&&i<questions.length)){
+      const position=Number.isInteger(mixed.position)?Math.max(0,Math.min(questions.length-1,mixed.position)):0;
+      const index=mixed.order[position];
+      const valid=(n,i)=>Number.isInteger(n)&&n>=0&&n<questions[i].options.length?n:null;
+      const wrongIds=Array.isArray(mixed.wrongIds)?[...new Set(mixed.wrongIds.filter(i=>Number.isInteger(i)&&i>=0&&i<questions.length))]:[];
+      state.mixed={order:mixed.order,position,selected:valid(mixed.selected,index),round:Number.isInteger(mixed.round)&&mixed.round>0?mixed.round:1,answered:Number.isInteger(mixed.answered)&&mixed.answered>=0?mixed.answered:0,correct:Number.isInteger(mixed.correct)&&mixed.correct>=0?mixed.correct:0,wrongIds,review:Array.isArray(mixed.review)&&mixed.review.length===questions.length?mixed.review.map(valid):Array(questions.length).fill(null),practiceCurrent:Number.isInteger(mixed.practiceCurrent)&&mixed.practiceCurrent>=0&&mixed.practiceCurrent<questions.length?mixed.practiceCurrent:null};
+    }
     if (!saved) save();
   } catch { localStorage.removeItem(KEY); }
 }
 
 function render() {
-  app.innerHTML = ({home:homeHTML, quiz:quizHTML, result:resultHTML, mistakes:mistakesHTML, practice:practiceHTML})[view]();
+  app.innerHTML = ({home:homeHTML, quiz:quizHTML, result:resultHTML, mistakes:mistakesHTML, practice:practiceHTML, mixed:mixedHTML, mixedPractice:mixedPracticeHTML})[view]();
   document.querySelector('#mistake-count').textContent = totalRemaining();
   bind();
 }
@@ -44,7 +70,8 @@ function homeHTML() {
     const done = answered(v), pending = remaining(v).length;
     return `<article class="card variant-card"><div class="variant-top"><span class="eyebrow">${v+1}-нұсқа</span><span class="variant-range">${start(v)+1}–${start(v)+SIZE}-сұрақ</span></div><h2>${done === SIZE ? 'Аяқталды' : done ? 'Жалғастыруға болады' : 'Тестке дайын'}</h2><p>${done} / 30 жауап берілді${pending ? ` · ${pending} қате сұрақ` : ''}</p><div class="variant-meter"><span style="width:${done/SIZE*100}%"></span></div><div class="variant-actions"><button class="btn btn-primary" data-action="open-variant" data-variant="${v}">${done ? 'Нұсқаны ашу' : 'Бастау'}</button>${done === SIZE ? `<button class="btn btn-secondary" data-action="show-result" data-variant="${v}">Нәтиже</button>` : ''}</div></article>`;
   }).join('');
-  return `<div class="main-wrap"><section class="variant-hero"><span class="eyebrow">Көшбасшылық тесті</span><h1>10 нұсқа · әрқайсысы 30 сұрақ</h1><p>Әр нұсқаны бөлек тапсырып, нәтижесін бірден көріңіз. Қате жауаптар «Қатемен жұмыс» бөліміне жиналады.</p><div class="hero-actions"><button class="btn btn-secondary" data-action="mistakes">Қатемен жұмыс · ${totalRemaining()}</button></div><small>${state.answers.filter(n=>n!==null).length} / 300 сұраққа жауап берілді. Жауаптарыңыз сақталады.</small></section><div class="variant-grid">${cards}</div></div>`;
+  const mixedLabel=state.mixed?'Кездейсоқ сұрақтарды жалғастыру':'Кездейсоқ сұрақтарды бастау';
+  return `<div class="main-wrap"><section class="variant-hero"><span class="eyebrow">Көшбасшылық тесті</span><h1>Кездейсоқ сұрақтар</h1><p>Бүкіл 300 сұрақ араласып шығады. «Келесі сұрақ» батырмасын басқан сайын жалғаса береді; барлығы көрсетілген соң, қайта араласады.</p><div class="hero-actions"><button class="btn btn-primary" data-action="mixed-start">${mixedLabel}</button><button class="btn btn-secondary" data-action="mistakes">Қатемен жұмыс · ${totalRemaining()}</button></div><small>Жауап бергеніңізде түсіндірме мен ағымдағы ұпайыңыз бірден көрінеді. Нәтиже сақталады.</small></section><div class="section-heading"><div><span class="eyebrow">Қосымша жаттығу</span><h1>30 сұрақтан тұратын 10 нұсқа</h1><p>Нұсқалар бойынша да дайындала аласыз.</p></div></div><div class="variant-grid">${cards}</div></div>`;
 }
 
 function feedbackHTML(q, chosen) {
@@ -128,7 +155,7 @@ function explanationHTML(q, chosen) {
   return `<div class="answer-explanation"><h3>Түсіндірме</h3><p>${contrast}<strong>${safe(conceptName(q))}</strong>: ${safe(q.options[q.correct])}</p>${topicVisualHTML(q)}</div>`;
 }
 function optionsHTML(q, chosen, mode) {
-  return q.options.map((text,n)=>`<button type="button" class="option ${chosen===n?'selected':''} ${chosen!==null&&n===q.correct?'is-correct':''} ${chosen===n&&n!==q.correct?'is-wrong':''}" data-option="${n}" data-mode="${mode}" aria-pressed="${chosen===n}"><span class="option-letter">${'ABCDE'[n]}</span><span>${safe(text)}</span></button>`).join('');
+  return q.options.map((text,n)=>`<button type="button" class="option ${chosen===n?'selected':''} ${chosen!==null&&n===q.correct?'is-correct':''} ${chosen===n&&n!==q.correct?'is-wrong':''}" data-option="${n}" data-mode="${mode}" aria-pressed="${chosen===n}" ${mode==='mixed'&&chosen!==null?'disabled':''}><span class="option-letter">${'ABCDE'[n]}</span><span>${safe(text)}</span></button>`).join('');
 }
 function numberGrid(list, mode) {
   return list.map(n => {
@@ -152,17 +179,29 @@ function resultHTML() {
 }
 
 function mistakesHTML() {
+  const mixed=state.mixed;
+  const mixedGroup=mixed?`<section class="card mistake-group"><div class="mistake-group-head"><div><span class="eyebrow">Кездейсоқ сұрақтар</span><h2>${mixedRemaining().length} қате сұрақ қалды</h2></div>${mixedRemaining().length?'<button class="btn btn-primary" data-action="mixed-practice">Қайта тапсыру</button>':''}</div>${mixed.wrongIds.length?`<div class="mistake-list">${mixed.wrongIds.map(i=>`<button class="mistake-link ${mixed.review[i]===questions[i].correct?'resolved':''}" data-action="mixed-practice-question" data-index="${i}"><span>${i+1}. ${safe(questions[i].question)}</span><strong>${mixed.review[i]===questions[i].correct?'Түзетілді':'Қайта тапсыру'}</strong></button>`).join('')}</div>`:'<p class="muted">Кездейсоқ сұрақтарда қате жауап жоқ.</p>'}</section>`:'';
   const groups=Array.from({length:VARIANTS},(_,v)=>{
     const list=errors(v), pending=remaining(v).length;
     const rows=list.map(i=>`<button class="mistake-link ${state.review[i]===questions[i].correct?'resolved':''}" data-action="practice-question" data-index="${i}"><span>${i+1}. ${safe(questions[i].question)}</span><strong>${state.review[i]===questions[i].correct?'Түзетілді':'Қайта тапсыру'}</strong></button>`).join('');
     return `<section class="card mistake-group"><div class="mistake-group-head"><div><span class="eyebrow">${v+1}-нұсқа</span><h2>${pending} қате сұрақ қалды</h2></div>${pending?`<button class="btn btn-primary" data-action="start-practice" data-variant="${v}">Қайта тапсыру</button>`:''}</div>${list.length?`<div class="mistake-list">${rows}</div>`:'<p class="muted">Бұл нұсқада қате жауап жоқ.</p>'}</section>`;
   }).join('');
-  return `<div class="main-wrap"><div class="section-heading"><div><span class="eyebrow">Қатемен жұмыс</span><h1>Қате сұрақтарды қайта тапсыру</h1><p>Әр нұсқада қате жауап берілген сұрақтар осында жиналады. Дұрыс жауап берген сайын «түзетілді» деп белгіленеді.</p></div><button class="btn btn-secondary" data-action="home">Нұсқаларға оралу</button></div><div class="mistake-groups">${groups}</div></div>`;
+  return `<div class="main-wrap"><div class="section-heading"><div><span class="eyebrow">Қатемен жұмыс</span><h1>Қате сұрақтарды қайта тапсыру</h1><p>Кездейсоқ тест пен нұсқалардағы қате жауаптар осында жиналады. Дұрыс жауап берген сайын «түзетілді» деп белгіленеді.</p></div><button class="btn btn-secondary" data-action="home">Басты бетке оралу</button></div><div class="mistake-groups">${mixedGroup}${groups}</div></div>`;
 }
 
 function practiceHTML() {
   const v=state.variant,i=state.current,q=questions[i],chosen=state.review[i],pending=remaining(v);
   return `<div class="main-wrap quiz-layout"><div><div class="quiz-head"><span class="eyebrow">Қатемен жұмыс · ${v+1}-нұсқа</span><h1>${i+1}-сұрақ</h1><div class="progress-meta"><span>${pending.length} қате сұрақ қалды</span></div></div><section class="card question-card" aria-labelledby="question-title"><div class="question-meta"><span>Қайта тапсыру</span><span>${chosen===null?'Жауап таңдалмаған':chosen===q.correct?'Түзетілді':'Қате жауап'}</span></div><h2 id="question-title" class="question-title">${safe(q.question)}</h2>${feedbackHTML(q,chosen)}<div class="options" role="group" aria-label="Жауап нұсқалары">${optionsHTML(q,chosen,'practice')}</div><div class="quiz-actions"><button class="btn btn-secondary" data-action="mistakes">Қателер тізімі</button><div class="action-right">${pending.length?'<button class="btn btn-primary" data-action="next-practice">Келесі қате сұрақ</button>':'<button class="btn btn-primary" data-action="mistakes">Барлығы түзетілді</button>'}</div></div></section></div><aside class="card side-card"><h2>${v+1}-нұсқаның қателері</h2><p>Жасыл — түзетілді, қызыл — қайта қарау керек.</p><div class="question-grid">${numberGrid(errors(v),'practice')}</div></aside></div>`;
+}
+
+function mixedHTML() {
+  const m=state.mixed,i=m.order[m.position],q=questions[i],chosen=m.selected;
+  return `<div class="main-wrap mixed-wrap"><div class="section-heading"><div><span class="eyebrow">Кездейсоқ тест · ${m.round}-айналым</span><h1>Кез келген сұрақ</h1><p>Бір айналымда 300 сұрақ қайталанбайды. Жауап бермей келесі сұраққа өтуге болады.</p></div><button class="btn btn-secondary" data-action="home">Басты бет</button></div><div class="mixed-score"><div class="card stat"><strong>${m.answered}</strong><span>Жауап берілді</span></div><div class="card stat"><strong>${m.correct}</strong><span>Дұрыс</span></div><div class="card stat"><strong>${m.answered-m.correct}</strong><span>Қате</span></div></div><section class="card question-card" aria-labelledby="question-title"><div class="question-meta"><span>Аралас сұрақ · ${m.position+1} / ${questions.length}</span><span>${chosen===null?'Жауап таңдалмаған':chosen===q.correct?'Дұрыс жауап':'Қате жауап'}</span></div><h2 id="question-title" class="question-title">${safe(q.question)}</h2>${feedbackHTML(q,chosen)}<div class="options" role="group" aria-label="Жауап нұсқалары">${optionsHTML(q,chosen,'mixed')}</div><div class="quiz-actions"><button class="btn btn-ghost" data-action="mistakes">Қатемен жұмыс · ${mixedRemaining().length}</button><button class="btn btn-primary" data-action="mixed-next">Келесі сұрақ →</button></div></section></div>`;
+}
+
+function mixedPracticeHTML() {
+  const m=state.mixed,i=m.practiceCurrent,q=questions[i],chosen=m.review[i];
+  return `<div class="main-wrap mixed-wrap"><div class="section-heading"><div><span class="eyebrow">Кездейсоқ тест · Қатемен жұмыс</span><h1>Қате сұрақты қайта тапсыру</h1><p>${mixedRemaining().length} қате сұрақ қалды.</p></div><button class="btn btn-secondary" data-action="mistakes">Қателер тізімі</button></div><section class="card question-card" aria-labelledby="question-title"><div class="question-meta"><span>${i+1}-сұрақ</span><span>${chosen===null?'Жауап таңдалмаған':chosen===q.correct?'Түзетілді':'Қате жауап'}</span></div><h2 id="question-title" class="question-title">${safe(q.question)}</h2>${feedbackHTML(q,chosen)}<div class="options" role="group" aria-label="Жауап нұсқалары">${optionsHTML(q,chosen,'mixed-practice')}</div><div class="quiz-actions"><button class="btn btn-ghost" data-action="mixed-start">Кездейсоқ тестке оралу</button><button class="btn btn-primary" data-action="mixed-practice-next">${mixedRemaining().length?'Келесі қате сұрақ':'Барлығы түзетілді'}</button></div></section></div>`;
 }
 
 function openVariant(v) {
@@ -178,7 +217,15 @@ function openPractice(v,index=null) {
 function bind() {
   app.querySelectorAll('[data-option]').forEach(button=>button.addEventListener('click',()=>{
     const i=state.current,n=Number(button.dataset.option);
-    if(button.dataset.mode==='practice') state.review[i]=n;
+    if(button.dataset.mode==='mixed'){
+      const m=state.mixed;
+      if(m.selected!==null)return;
+      const index=m.order[m.position];
+      m.selected=n;m.answered++;
+      if(n===questions[index].correct){m.correct++;if(m.wrongIds.includes(index))m.review[index]=n;}
+      else{if(!m.wrongIds.includes(index))m.wrongIds.push(index);m.review[index]=null;}
+    }else if(button.dataset.mode==='mixed-practice')state.mixed.review[state.mixed.practiceCurrent]=n;
+    else if(button.dataset.mode==='practice') state.review[i]=n;
     else { if(state.answers[i]!==n) state.review[i]=null; state.answers[i]=n; }
     save();render();app.querySelector(`[data-option="${n}"]`)?.focus();app.querySelector('.answer-feedback')?.scrollIntoView({block:'nearest',behavior:'smooth'});
   }));
@@ -190,6 +237,19 @@ function bind() {
     switch(button.dataset.action){
       case 'home':view='home';break;
       case 'mistakes':view='mistakes';break;
+      case 'mixed-start':if(!state.mixed)createMixed();view='mixed';break;
+      case 'mixed-next':advanceMixed();view='mixed';break;
+      case 'mixed-practice':{
+        const first=mixedRemaining()[0];
+        if(first===undefined){view='mistakes';break;}
+        state.mixed.practiceCurrent=first;view='mixedPractice';break;
+      }
+      case 'mixed-practice-question':state.mixed.practiceCurrent=Number(button.dataset.index);view='mixedPractice';break;
+      case 'mixed-practice-next':{
+        const pending=mixedRemaining();
+        if(!pending.length){view='mistakes';break;}
+        state.mixed.practiceCurrent=pending.find(i=>i>state.mixed.practiceCurrent)??pending[0];view='mixedPractice';break;
+      }
       case 'open-variant':openVariant(v);break;
       case 'show-result':state.variant=v;view='result';break;
       case 'prev':state.current=Math.max(start(state.variant),state.current-1);break;
