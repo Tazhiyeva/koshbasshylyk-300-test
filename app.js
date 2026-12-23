@@ -29,7 +29,7 @@ function homeHTML() {
       <div class="hero-copy">
         <span class="eyebrow">Интерактив тест</span>
         <h1>Көшбасшылықты қаншалықты білесіз?</h1>
-        <p>Нордхаус және басқа көшбасшылық зерттеушілерінің ұғымдары бойынша 300 сұрақ. Әр сұрақта бес жауап нұсқасы бар. Соңында дұрыс жауап саны мен қателеріңізді көресіз.</p>
+        <p>Нордхаус және басқа көшбасшылық зерттеушілерінің ұғымдары бойынша 300 сұрақ. Әр сұрақта бес жауап нұсқасы бар. Жауап берген бойда оның дұрыс не қате екенін көресіз.</p>
         <div class="hero-actions"><button class="btn btn-primary" data-action="start">${started ? 'Тестті жалғастыру' : 'Тестті бастау'}</button>${state.done ? '<button class="btn btn-secondary" data-action="show-result">Нәтижені көру</button>' : ''}</div>
         ${started ? `<p class="muted" style="font-size:.9rem;margin-top:18px">${count()} / 300 сұраққа жауап берілді. Ілгерілеуіңіз сақталған.</p>` : ''}
       </div>
@@ -44,6 +44,10 @@ function homeHTML() {
 }
 function quizHTML() {
   const i = state.current, q = questions[i], answered = count(), pct = answered / 3;
+  const chosen = state.answers[i];
+  const feedback = chosen === null ? '' : chosen === q.correct
+    ? '<div class="answer-feedback correct" role="status">Дұрыс жауап!</div>'
+    : `<div class="answer-feedback wrong" role="status">Қате жауап. Дұрысы: <strong>${safe(q.options[q.correct])}</strong></div>`;
   const page = Math.floor(i / 50);
   const grid = Array.from({length: 50}, (_, n) => page * 50 + n).filter(n => n < 300).map(n => `<button class="jump ${state.answers[n] !== null ? 'answered' : ''} ${n === i ? 'current' : ''}" data-jump="${n}" aria-label="${n+1}-сұрақ${state.answers[n] !== null ? ', жауап берілген' : ''}" ${n === i ? 'aria-current="step"' : ''}>${n+1}</button>`).join('');
   const sections = Array.from({length:6},(_,n)=>`<option value="${n}" ${n===page?'selected':''}>${n*50+1}–${(n+1)*50}</option>`).join('');
@@ -51,9 +55,10 @@ function quizHTML() {
     <div>
       <div class="quiz-head"><span class="eyebrow">Көшбасшылық тесті</span><h1>Сұрақ ${i+1} / 300</h1><div class="progress-wrap" role="progressbar" aria-label="Жауап берілген сұрақтар" aria-valuenow="${answered}" aria-valuemin="0" aria-valuemax="300"><div class="progress-bar" style="width:${pct}%"></div></div><div class="progress-meta"><span>${answered} жауап берілді</span><span>${Math.round(pct)}%</span></div></div>
       <section class="card question-card" aria-labelledby="question-title">
-        <div class="question-meta"><span>${page+1}-бөлім · ${i+1}-сұрақ</span><span>${state.answers[i] === null ? 'Жауап таңдалмаған' : 'Жауап белгіленді'}</span></div>
+        <div class="question-meta"><span>${page+1}-бөлім · ${i+1}-сұрақ</span><span>${chosen === null ? 'Жауап таңдалмаған' : chosen === q.correct ? 'Дұрыс жауап' : 'Қате жауап'}</span></div>
         <h2 id="question-title" class="question-title">${safe(q.question)}</h2>
-        <div class="options" role="group" aria-label="Жауап нұсқалары">${q.options.map((opt,n)=>`<button type="button" class="option ${state.answers[i] === n ? 'selected' : ''}" data-option="${n}" aria-pressed="${state.answers[i] === n}"><span class="option-letter">${'ABCDE'[n]}</span><span>${safe(opt)}</span></button>`).join('')}</div>
+        ${feedback}
+        <div class="options" role="group" aria-label="Жауап нұсқалары">${q.options.map((opt,n)=>`<button type="button" class="option ${chosen === n ? 'selected' : ''} ${chosen !== null && n === q.correct ? 'is-correct' : ''} ${chosen === n && n !== q.correct ? 'is-wrong' : ''}" data-option="${n}" aria-pressed="${chosen === n}"><span class="option-letter">${'ABCDE'[n]}</span><span>${safe(opt)}</span></button>`).join('')}</div>
         <div class="quiz-actions"><button class="btn btn-secondary" data-action="prev" ${i===0?'disabled':''}>Алдыңғы сұрақ</button><div class="action-right"><button class="btn btn-ghost" data-action="home">Басты бет</button>${answered===300 ? '<button class="btn btn-primary" data-action="finish">Нәтижені көру</button>' : `<button class="btn btn-primary" data-action="next">${i===299?'Жауапсыз сұраққа өту':'Келесі сұрақ'}</button>`}</div></div>
       </section>
     </div>
@@ -75,6 +80,7 @@ function bind() {
   app.querySelectorAll('[data-option]').forEach(button => button.addEventListener('click', () => {
     state.answers[state.current] = Number(button.dataset.option); state.done = false; save(); render();
     app.querySelector(`[data-option="${button.dataset.option}"]`)?.focus();
+    app.querySelector('.answer-feedback')?.scrollIntoView({block:'nearest',behavior:'smooth'});
   }));
   app.querySelectorAll('[data-jump]').forEach(button => button.addEventListener('click', () => jump(Number(button.dataset.jump))));
   const section = app.querySelector('#section');
