@@ -1,4 +1,4 @@
-const KEY = 'koshbasshylyk-300-v1';
+const KEY = 'koshbasshylyk-300-v2';
 const app = document.querySelector('#app');
 let questions = [];
 let state = { answers: Array(300).fill(null), current: 0, done: false };
@@ -29,7 +29,7 @@ function homeHTML() {
       <div class="hero-copy">
         <span class="eyebrow">Интерактив тест</span>
         <h1>Көшбасшылықты қаншалықты білесіз?</h1>
-        <p>Нордхаус және басқа көшбасшылық зерттеушілерінің ұғымдары бойынша 300 сұрақ. Әр сұрақта төрт жауап нұсқасы бар. Соңында дұрыс жауап саны мен қателеріңізді көресіз.</p>
+        <p>Нордхаус және басқа көшбасшылық зерттеушілерінің ұғымдары бойынша 300 сұрақ. Әр сұрақта бес жауап нұсқасы бар. Соңында дұрыс жауап саны мен қателеріңізді көресіз.</p>
         <div class="hero-actions"><button class="btn btn-primary" data-action="start">${started ? 'Тестті жалғастыру' : 'Тестті бастау'}</button>${state.done ? '<button class="btn btn-secondary" data-action="show-result">Нәтижені көру</button>' : ''}</div>
         ${started ? `<p class="muted" style="font-size:.9rem;margin-top:18px">${count()} / 300 сұраққа жауап берілді. Ілгерілеуіңіз сақталған.</p>` : ''}
       </div>
@@ -53,7 +53,7 @@ function quizHTML() {
       <section class="card question-card" aria-labelledby="question-title">
         <div class="question-meta"><span>${page+1}-бөлім · ${i+1}-сұрақ</span><span>${state.answers[i] === null ? 'Жауап таңдалмаған' : 'Жауап белгіленді'}</span></div>
         <h2 id="question-title" class="question-title">${safe(q.question)}</h2>
-        <div class="options" role="group" aria-label="Жауап нұсқалары">${q.options.map((opt,n)=>`<button type="button" class="option ${state.answers[i] === n ? 'selected' : ''}" data-option="${n}" aria-pressed="${state.answers[i] === n}"><span class="option-letter">${'ABCD'[n]}</span><span>${safe(opt)}</span></button>`).join('')}</div>
+        <div class="options" role="group" aria-label="Жауап нұсқалары">${q.options.map((opt,n)=>`<button type="button" class="option ${state.answers[i] === n ? 'selected' : ''}" data-option="${n}" aria-pressed="${state.answers[i] === n}"><span class="option-letter">${'ABCDE'[n]}</span><span>${safe(opt)}</span></button>`).join('')}</div>
         <div class="quiz-actions"><button class="btn btn-secondary" data-action="prev" ${i===0?'disabled':''}>Алдыңғы сұрақ</button><div class="action-right"><button class="btn btn-ghost" data-action="home">Басты бет</button>${answered===300 ? '<button class="btn btn-primary" data-action="finish">Нәтижені көру</button>' : `<button class="btn btn-primary" data-action="next">${i===299?'Жауапсыз сұраққа өту':'Келесі сұрақ'}</button>`}</div></div>
       </section>
     </div>
@@ -98,7 +98,7 @@ async function init() {
     const response=await fetch('questions.json');
     if(!response.ok)throw new Error('questions unavailable');
     questions=await response.json();
-    if(questions.length!==300 || questions.some((q,i)=>q.id!==i+1||q.options.length!==4||q.correct<0||q.correct>3))throw new Error('invalid questions');
+    if(questions.length!==300 || questions.some((q,i)=>q.id!==i+1||q.options.length!==5||q.correct<0||q.correct>4))throw new Error('invalid questions');
     load();view=state.done?'result':'home';render();
   } catch {
     app.innerHTML='<div class="main-wrap"><div class="card error-card"><h1>Сұрақтарды ашу мүмкін болмады</h1><p>Бетті жаңартып көріңіз.</p></div></div>';
